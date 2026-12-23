@@ -1,0 +1,7 @@
+ca_housing:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "{{ env_var('HOUSING_WAREHOUSE', '../data/warehouse.duckdb') }}"
+      threads: 4

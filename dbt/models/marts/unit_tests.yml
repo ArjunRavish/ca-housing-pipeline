@@ -1,0 +1,72 @@
+unit_tests:
+  - name: affordability_math
+    description: >
+      $500,000 at 6% with 20% down is a $400,000 loan: $2,398.20 principal and interest,
+      plus $520.83 tax and insurance.
+    model: fct_affordability_monthly
+    given:
+      - input: ref('fct_listings_monthly')
+        rows:
+          - {area_type: county, area_id: "06037", month: 2026-01-01, median_listing_price: 500000}
+      - input: ref('stg_mortgage_rates')
+        rows:
+          - {month: 2026-01-01, mortgage_rate_pct: 6.0}
+      - input: ref('dim_area')
+        rows:
+          - {area_type: county, area_id: "06037", median_household_income: 100000}
+      - input: ref('stg_rents')
+        rows:
+          - {area_type: county, area_id: "06037", month: 2026-01-01, monthly_rent: 2500}
+    expect:
+      rows:
+        - {monthly_payment: 2919, income_needed: 116761, affordability_ratio: 0.8564, payment_to_rent: 1.1676}
+
+  - name: yoy_skips_missing_months
+    description: With no row exactly one year earlier, the change is null, not a wrong number.
+    model: fct_listings_monthly
+    given:
+      - input: ref('int_listings_checked')
+        rows:
+          - {area_type: zip, area_id: "90001", month: 2024-12-01, median_listing_price: 100, active_listings: 20}
+          - {area_type: zip, area_id: "90001", month: 2025-02-01, median_listing_price: 200, active_listings: 20}
+          - {area_type: zip, area_id: "90001", month: 2026-01-01, median_listing_price: 300, active_listings: 20}
+          - {area_type: zip, area_id: "90001", month: 2026-02-01, median_listing_price: 330, active_listings: 25}
+    expect:
+      rows:
+        - {month: 2024-12-01, price_mom: null, price_yoy: null}
+        - {month: 2025-02-01, price_mom: null, price_yoy: null}
+        - {month: 2026-01-01, price_mom: null, price_yoy: null}
+        - {month: 2026-02-01, price_mom: 0.1, price_yoy: 0.65}
+
+  - name: zip_goes_to_county_with_most_land
+    model: stg_zip_county
+    given:
+      - input: source('raw', 'zip_county')
+        rows:
+          - {zip: "90001", county_fips: "06037", land_area: "900"}
+          - {zip: "90001", county_fips: "06059", land_area: "1000"}
+    expect:
+      rows:
+        - {zip: "90001", county_fips: "06059"}
+
+  - name: bad_rows_are_rejected
+    model: int_listings_checked
+    given:
+      - input: ref('stg_listings_state')
+        rows: []
+      - input: ref('stg_listings_county')
+        rows:
+          - {area_type: county, area_id: "48201", month: 2026-01-01, median_listing_price: 1, has_bad_number: false}
+      - input: ref('stg_listings_zip')
+        rows:
+          - {area_type: zip, area_id: "90001", month: 2026-01-01, median_listing_price: 1, has_bad_number: false}
+          - {area_type: zip, area_id: "90002", month: null, median_listing_price: 1, has_bad_number: false}
+          - {area_type: zip, area_id: "90003", month: 2026-01-01, median_listing_price: 0, has_bad_number: false}
+          - {area_type: zip, area_id: "90004", month: 2026-01-01, median_listing_price: 1, has_bad_number: true}
+    expect:
+      rows:
+        - {area_id: "48201", reject_reason: not a California county}
+        - {area_id: "90001", reject_reason: null}
+        - {area_id: "90002", reject_reason: unreadable month}
+        - {area_id: "90003", reject_reason: no price}
+        - {area_id: "90004", reject_reason: value is not a number}

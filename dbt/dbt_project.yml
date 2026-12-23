@@ -1,0 +1,21 @@
+name: ca_housing
+version: "1.0"
+profile: ca_housing
+model-paths: ["models"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+
+vars:
+  # Mortgage assumptions behind every affordability number.
+  down_payment: 0.20
+  loan_years: 30
+  tax_insurance_rate: 0.0125   # yearly property tax and insurance, as a share of price
+  max_income_share: 0.30       # share of gross income spent on housing
+  # Below this many active listings, medians swing too much to rank.
+  low_volume_listings: 10
+
+models:
+  ca_housing:
+    +materialized: table
+    staging:
+      +materialized: view

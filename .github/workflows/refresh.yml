@@ -1,0 +1,45 @@
+name: Refresh data
+on:
+  schedule:
+    - cron: "17 14 * * *" # daily; ends in seconds when no source has changed
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Rebuild even if no source has changed
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: refresh
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
+    steps:
+      # Until the secret is added, scheduled runs end here without failing.
+      - name: Check that the database is configured
+        id: database
+        run: |
+          if [ -n "$DATABASE_URL" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipped. Add the DATABASE_URL secret to start refreshing."
+          fi
+      - uses: actions/checkout@v4
+        if: steps.database.outputs.ready
+      - uses: actions/setup-python@v5
+        if: steps.database.outputs.ready
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e .
+        if: steps.database.outputs.ready
+      - run: housing run ${{ inputs.force && '--force' || '' }}
+        if: steps.database.outputs.ready

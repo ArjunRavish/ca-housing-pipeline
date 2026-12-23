@@ -1,0 +1,33 @@
+version: 2
+models:
+  - name: dim_area
+    description: One row per state, county or ZIP code.
+    columns:
+      - name: area_id
+        data_tests: [not_null]
+      - name: area_name
+        data_tests: [not_null]
+      - name: area_type
+        data_tests:
+          - accepted_values:
+              arguments: {values: [state, county, zip]}
+
+  - name: fct_listings_monthly
+    description: One row per area and month, from Realtor.com.
+    columns:
+      - name: median_listing_price
+        data_tests: [not_null]
+      - name: month
+        data_tests: [not_null]
+
+  - name: fct_affordability_monthly
+    description: Cost of the median listing against local income and rent, per area and month.
+    columns:
+      - name: monthly_payment
+        data_tests: [not_null]
+
+  - name: quarantined_listings
+    description: Rejected rows and the reason. The build warns when there are any.
+    data_tests:
+      - is_empty:
+          config: {severity: warn}

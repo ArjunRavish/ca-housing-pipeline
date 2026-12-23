@@ -1,0 +1,13 @@
+version: 2
+sources:
+  - name: raw
+    description: California rows from each upstream file, all columns text. Loaded by housing/build.py.
+    tables:
+      - name: listings_state
+      - name: listings_county
+      - name: listings_zip
+      - name: mortgage_rates
+      - name: household_income
+      - name: zip_county
+      - name: rents_county
+      - name: rents_zip

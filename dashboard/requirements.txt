@@ -1,0 +1,5 @@
+altair>=5.4
+duckdb>=1.4
+pandas>=2.2
+psycopg[binary]>=3.2
+streamlit>=1.40

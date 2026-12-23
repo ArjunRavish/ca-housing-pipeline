@@ -1,0 +1,43 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: housing_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/housing_test
+      DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
+      HOUSING_WAREHOUSE: ${{ github.workspace }}/ci.duckdb
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e '.[dev,dashboard]'
+      - run: ruff check . && ruff format --check .
+      - run: pytest
+      # The dbt unit tests need only empty tables, so CI does not depend on any upstream site.
+      - name: dbt unit tests
+        run: |
+          python ../tests/empty_warehouse.py
+          dbt build --empty --exclude-resource-type unit_test --exclude-resource-type test
+          dbt test --select test_type:unit
+        working-directory: dbt
+        env:
+          DBT_PROFILES_DIR: .
