@@ -7,7 +7,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from data import database_url, read
+from db import database_url, read
 
 SERIES = ["#257de0", "#f47230", "#00b894"]
 BLUES = ["#cce3fd", "#84b9f3", "#338ced", "#1b64be", "#0e3d7e"]
