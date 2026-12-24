@@ -3,7 +3,7 @@
 What comes next, in order. Each item lands as its own small commit with tests.
 
 - [ ] Test that loads every dashboard tab against a small database
-- [ ] "Rent or buy" measure: monthly payment compared with rent
+- [x] "Rent or buy" measure: monthly payment compared with rent
 - [ ] Mark ZIP codes where the Census caps income at $250,001
 - [ ] Fail the run when the newest listings are more than two months old
 - [ ] Open a GitHub issue when the daily refresh fails

@@ -2,24 +2,28 @@ unit_tests:
   - name: affordability_math
     description: >
       $500,000 at 6% with 20% down is a $400,000 loan: $2,398.20 principal and interest,
-      plus $520.83 tax and insurance.
+      plus $520.83 tax and insurance. The second county has no rent, so it gets no comparison
+      with rent but keeps the rest.
     model: fct_affordability_monthly
     given:
       - input: ref('fct_listings_monthly')
         rows:
           - {area_type: county, area_id: "06037", month: 2026-01-01, median_listing_price: 500000}
+          - {area_type: county, area_id: "06003", month: 2026-01-01, median_listing_price: 500000}
       - input: ref('stg_mortgage_rates')
         rows:
           - {month: 2026-01-01, mortgage_rate_pct: 6.0}
       - input: ref('dim_area')
         rows:
           - {area_type: county, area_id: "06037", median_household_income: 100000}
+          - {area_type: county, area_id: "06003", median_household_income: 100000}
       - input: ref('stg_rents')
         rows:
           - {area_type: county, area_id: "06037", month: 2026-01-01, monthly_rent: 2500}
     expect:
       rows:
-        - {monthly_payment: 2919, income_needed: 116761, affordability_ratio: 0.8564, payment_to_rent: 1.1676}
+        - {area_id: "06037", monthly_payment: 2919, income_needed: 116761, affordability_ratio: 0.8564, payment_to_rent: 1.1676}
+        - {area_id: "06003", monthly_payment: 2919, income_needed: 116761, affordability_ratio: 0.8564, payment_to_rent: null}
 
   - name: yoy_skips_missing_months
     description: With no row exactly one year earlier, the change is null, not a wrong number.

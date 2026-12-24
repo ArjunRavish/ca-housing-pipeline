@@ -37,6 +37,14 @@ METRICS = {
         "Income of the median household divided by the income needed for the median listing. "
         "At 1.0 they can just afford it.",
     ),
+    "Buying vs renting": (
+        "payment_to_rent",
+        ".2f",
+        False,
+        "Monthly cost of owning the median listing divided by the typical rent. At 2.0, owning "
+        "costs twice as much. Homes for sale are often larger than rentals. Repairs, HOA fees "
+        "and the equity an owner builds are not counted. Gray counties have no rent data.",
+    ),
     "Active listings": ("active_listings", ",.0f", False, "Homes for sale during the month."),
 }
 
@@ -208,7 +216,8 @@ with zip_tab:
         """
         select a.area_id as zip, a.area_name as city, a.county_name as county,
                l.median_listing_price, l.price_yoy, l.active_listings,
-               l.median_days_on_market, l.heat_score, p.income_needed, p.affordability_ratio
+               l.median_days_on_market, l.heat_score, p.income_needed, p.affordability_ratio,
+               p.monthly_payment, p.monthly_rent, p.payment_to_rent
         from {marts}.fct_listings_monthly l
         join {marts}.dim_area a using (area_type, area_id)
         left join {marts}.fct_affordability_monthly p using (area_type, area_id, month)
@@ -217,18 +226,29 @@ with zip_tab:
         """,
         (now["month"].date(),),
     )
-    search, price_side = st.columns(2)
+    search, price_side, order_side = st.columns(3)
     text = search.text_input("Search by city, county or ZIP code")
     top_price = price_side.slider("Highest median price ($ thousands)", 200, 5000, 5000, 50)
+    order = order_side.selectbox("Show first", ["Hottest", "Cheapest to buy compared with rent"])
+    if order != "Hottest":
+        zips = zips.dropna(subset="payment_to_rent").sort_values("payment_to_rent")
     if top_price < 5000:
         zips = zips[zips["median_listing_price"] <= top_price * 1000]
     if text:
         haystack = zips["zip"] + " " + zips["city"] + " " + zips["county"].fillna("")
         zips = zips[haystack.str.contains(text, case=False, regex=False)]
-    st.caption(f"{len(zips):,} ZIP codes with at least 10 active listings, hottest first.")
+    columns = ["zip", "city", "county", "median_listing_price"]
+    if order == "Hottest":
+        columns += ["price_yoy", "active_listings", "median_days_on_market", "heat_score"]
+        columns += ["income_needed", "affordability_ratio"]
+    else:
+        columns += ["monthly_payment", "monthly_rent", "payment_to_rent", "active_listings"]
+    having = "" if order == "Hottest" else " and rent data"
+    st.caption(f"{len(zips):,} ZIP codes with at least 10 active listings{having}.")
     zips["price_yoy"] = zips["price_yoy"] * 100
     st.dataframe(
         zips,
+        column_order=columns,
         hide_index=True,
         width="stretch",
         height=520,
@@ -245,6 +265,9 @@ with zip_tab:
             ),
             "income_needed": st.column_config.NumberColumn("Income needed", format="dollar"),
             "affordability_ratio": st.column_config.NumberColumn("Affordability", format="%.2f"),
+            "monthly_payment": st.column_config.NumberColumn("Cost to own", format="dollar"),
+            "monthly_rent": st.column_config.NumberColumn("Rent", format="dollar"),
+            "payment_to_rent": st.column_config.NumberColumn("Buying vs renting", format="%.2f"),
         },
     )
 
