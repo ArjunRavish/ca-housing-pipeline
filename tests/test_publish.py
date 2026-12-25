@@ -6,6 +6,7 @@ from datetime import date
 import duckdb
 import psycopg
 import pytest
+from conftest import create_marts
 
 from housing.config import Settings
 from housing.extract import RawVersion
@@ -32,22 +33,10 @@ def warehouse(settings, prices):
     """Write a small DuckDB warehouse holding one county with these {month: price}."""
     settings.warehouse.unlink(missing_ok=True)
     with duckdb.connect(str(settings.warehouse)) as con:
+        create_marts(con)
         con.execute("""
-            create table dim_area as select 'county' area_type, '06037' area_id,
-                'Los Angeles' area_name, '06037' county_fips, 'Los Angeles' county_name,
-                90000 median_household_income;
-            create table fct_listings_monthly (
-                area_type text, area_id text, month date, median_listing_price int,
-                active_listings int, new_listings int, pending_listings int,
-                price_reduced_listings int, median_days_on_market int,
-                price_reduced_share double, pending_ratio double, price_per_sqft int,
-                median_sqft int, price_mom double, price_yoy double, active_yoy double,
-                is_low_volume boolean, heat_score double);
-            create table fct_affordability_monthly (
-                area_type text, area_id text, month date, median_listing_price int,
-                mortgage_rate_pct double, monthly_payment int, income_needed int,
-                median_household_income int, affordability_ratio double, monthly_rent int,
-                payment_to_rent double);
+            insert into dim_area values
+                ('county', '06037', 'Los Angeles', '06037', 'Los Angeles', 90000)
         """)
         for month, price in prices.items():
             con.execute(

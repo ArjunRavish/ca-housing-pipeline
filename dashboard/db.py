@@ -8,7 +8,9 @@ import pandas as pd
 import psycopg
 import streamlit as st
 
-LOCAL = Path(os.environ.get("HOUSING_DATA_DIR", "data")) / "warehouse.duckdb"
+
+def local_file() -> Path:
+    return Path(os.environ.get("HOUSING_DATA_DIR", "data")) / "warehouse.duckdb"
 
 
 def database_url() -> str | None:
@@ -27,5 +29,5 @@ def read(query: str, params: tuple = ()) -> pd.DataFrame:
         with psycopg.connect(url) as con:
             cursor = con.execute(query.format(marts="marts"), params)
             return pd.DataFrame(cursor.fetchall(), columns=[c.name for c in cursor.description])
-    with duckdb.connect(str(LOCAL), read_only=True) as con:
+    with duckdb.connect(str(local_file()), read_only=True) as con:
         return con.execute(query.format(marts="main").replace("%s", "?"), params).df()
