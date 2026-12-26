@@ -38,6 +38,7 @@ AREAS = [
     ("zip", "94102", "San Francisco", "06075", 800_000, 25, 80.0, None),
     ("zip", "94104", "San Francisco", "06075", 750_000, 2, None, None),  # low volume
 ]
+CAPPED = {"94102"}  # ZIP codes where the Census caps the income
 
 
 @pytest.fixture
@@ -49,8 +50,8 @@ def settings(tmp_path):
         for kind, area_id, name, fips, price, active, heat, to_rent in AREAS:
             county = next((a[2] for a in AREAS if a[0] == "county" and a[1] == fips), None)
             con.execute(
-                "insert into dim_area values (?, ?, ?, ?, ?, 90000)",
-                [kind, area_id, name, fips, county],
+                "insert into dim_area values (?, ?, ?, ?, ?, 90000, ?)",
+                [kind, area_id, name, fips, county, area_id in CAPPED],
             )
             for month in MONTHS:
                 con.execute(
@@ -67,10 +68,10 @@ def settings(tmp_path):
                     insert into fct_affordability_monthly by name select
                         ? area_type, ? area_id, ?::date as month, ? median_listing_price,
                         6.5 mortgage_rate_pct, 4000 monthly_payment, 160000 income_needed,
-                        90000 median_household_income, 0.56 affordability_ratio,
+                        90000 median_household_income, ? affordability_ratio,
                         ? payment_to_rent
                     """,
-                    [kind, area_id, month, price, to_rent],
+                    [kind, area_id, month, price, None if area_id in CAPPED else 0.56, to_rent],
                 )
     return settings
 
@@ -138,6 +139,15 @@ def test_zip_codes_are_ranked_and_filtered(app):
     app.text_input[0].set_value("(").run()  # plain text, not a pattern
     assert not app.exception
     assert zips_shown(app) == []
+
+
+def test_capped_incomes_are_explained(app):
+    def explained():
+        return any("more than $250,000" in c.value for c in app.tabs[1].caption)
+
+    assert explained()
+    app.text_input[0].set_value("riverside").run()  # no capped ZIP code in the results
+    assert not explained()
 
 
 def test_pipeline_history(app):

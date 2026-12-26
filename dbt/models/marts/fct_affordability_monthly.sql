@@ -10,6 +10,7 @@ with priced as (
         r.mortgage_rate_pct,
         {{ monthly_payment('l.median_listing_price', 'r.mortgage_rate_pct') }} as payment,
         a.median_household_income,
+        a.income_is_capped,
         rents.monthly_rent
     from {{ ref('fct_listings_monthly') }} as l
     inner join {{ ref('stg_mortgage_rates') }} as r using (month)
@@ -26,9 +27,11 @@ select
     round(payment)::integer as monthly_payment,
     round(payment * 12 / {{ var('max_income_share') }})::integer as income_needed,
     median_household_income,
-    -- 1.0 means the median household can just afford the median listing.
-    round(median_household_income * {{ var('max_income_share') }} / (payment * 12), 4)
-        as affordability_ratio,
+    -- 1.0 means the median household can just afford the median listing. Left empty where
+    -- income is capped, because the real income, and so the real ratio, is unknown.
+    case when not income_is_capped then
+        round(median_household_income * {{ var('max_income_share') }} / (payment * 12), 4)
+    end as affordability_ratio,
     round(monthly_rent)::integer as monthly_rent,
     round(payment / monthly_rent, 4) as payment_to_rent
 from priced

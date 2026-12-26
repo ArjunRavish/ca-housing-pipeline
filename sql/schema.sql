@@ -9,9 +9,13 @@ create table if not exists marts.dim_area (
     county_fips  text,
     county_name  text,
     median_household_income integer,
+    income_is_capped boolean not null default false,
     row_hash     text not null,
     primary key (area_type, area_id)
 );
+-- For databases created before the column existed.
+alter table marts.dim_area
+    add column if not exists income_is_capped boolean not null default false;
 
 create table if not exists marts.fct_listings_monthly (
     area_type    text not null,

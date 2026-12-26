@@ -215,7 +215,7 @@ with zip_tab:
     zips = read(
         """
         select a.area_id as zip, a.area_name as city, a.county_name as county,
-               l.median_listing_price, l.price_yoy, l.active_listings,
+               a.income_is_capped, l.median_listing_price, l.price_yoy, l.active_listings,
                l.median_days_on_market, l.heat_score, p.income_needed, p.affordability_ratio,
                p.monthly_payment, p.monthly_rent, p.payment_to_rent
         from {marts}.fct_listings_monthly l
@@ -245,6 +245,10 @@ with zip_tab:
         columns += ["monthly_payment", "monthly_rent", "payment_to_rent", "active_listings"]
     having = "" if order == "Hottest" else " and rent data"
     st.caption(f"{len(zips):,} ZIP codes with at least 10 active listings{having}.")
+    if order == "Hottest" and zips["income_is_capped"].any():
+        st.caption(
+            "Affordability is blank where the Census reports income only as more than $250,000."
+        )
     zips["price_yoy"] = zips["price_yoy"] * 100
     st.dataframe(
         zips,

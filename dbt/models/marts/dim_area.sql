@@ -23,7 +23,8 @@ select
     a.area_name,
     a.county_fips,
     county.area_name as county_name,
-    income.median_household_income
+    income.median_household_income,
+    coalesce(income.income_is_capped, false) as income_is_capped
 from with_county as a
 left join areas as county
     on county.area_type = 'county' and a.county_fips = county.area_id

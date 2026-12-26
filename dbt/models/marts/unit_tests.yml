@@ -3,20 +3,22 @@ unit_tests:
     description: >
       $500,000 at 6% with 20% down is a $400,000 loan: $2,398.20 principal and interest,
       plus $520.83 tax and insurance. The second county has no rent, so it gets no comparison
-      with rent but keeps the rest.
+      with rent but keeps the rest. The ZIP code has a capped income, so its ratio is null.
     model: fct_affordability_monthly
     given:
       - input: ref('fct_listings_monthly')
         rows:
           - {area_type: county, area_id: "06037", month: 2026-01-01, median_listing_price: 500000}
           - {area_type: county, area_id: "06003", month: 2026-01-01, median_listing_price: 500000}
+          - {area_type: zip, area_id: "94027", month: 2026-01-01, median_listing_price: 500000}
       - input: ref('stg_mortgage_rates')
         rows:
           - {month: 2026-01-01, mortgage_rate_pct: 6.0}
       - input: ref('dim_area')
         rows:
-          - {area_type: county, area_id: "06037", median_household_income: 100000}
-          - {area_type: county, area_id: "06003", median_household_income: 100000}
+          - {area_type: county, area_id: "06037", median_household_income: 100000, income_is_capped: false}
+          - {area_type: county, area_id: "06003", median_household_income: 100000, income_is_capped: false}
+          - {area_type: zip, area_id: "94027", median_household_income: 250001, income_is_capped: true}
       - input: ref('stg_rents')
         rows:
           - {area_type: county, area_id: "06037", month: 2026-01-01, monthly_rent: 2500}
@@ -24,6 +26,7 @@ unit_tests:
       rows:
         - {area_id: "06037", monthly_payment: 2919, income_needed: 116761, affordability_ratio: 0.8564, payment_to_rent: 1.1676}
         - {area_id: "06003", monthly_payment: 2919, income_needed: 116761, affordability_ratio: 0.8564, payment_to_rent: null}
+        - {area_id: "94027", monthly_payment: 2919, income_needed: 116761, affordability_ratio: null, payment_to_rent: null}
 
   - name: yoy_skips_missing_months
     description: With no row exactly one year earlier, the change is null, not a wrong number.
@@ -52,6 +55,21 @@ unit_tests:
     expect:
       rows:
         - {zip: "90001", county_fips: "06059"}
+
+  - name: capped_and_missing_incomes
+    model: stg_household_income
+    given:
+      - input: source('raw', 'household_income')
+        rows:
+          - {geo_id: 0400000US06, median_income: "99122"}
+          - {geo_id: 860Z200US94301, median_income: "250000"}
+          - {geo_id: 860Z200US94027, median_income: "250001"}
+          - {geo_id: 860Z200US95699, median_income: "-666666666"}
+    expect:
+      rows:
+        - {area_type: state, area_id: CA, median_household_income: 99122, income_is_capped: false}
+        - {area_type: zip, area_id: "94301", median_household_income: 250000, income_is_capped: false}
+        - {area_type: zip, area_id: "94027", median_household_income: 250001, income_is_capped: true}
 
   - name: bad_rows_are_rejected
     model: int_listings_checked

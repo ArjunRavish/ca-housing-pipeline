@@ -36,7 +36,7 @@ def warehouse(settings, prices):
         create_marts(con)
         con.execute("""
             insert into dim_area values
-                ('county', '06037', 'Los Angeles', '06037', 'Los Angeles', 90000)
+                ('county', '06037', 'Los Angeles', '06037', 'Los Angeles', 90000, false)
         """)
         for month, price in prices.items():
             con.execute(
@@ -62,6 +62,15 @@ def test_publishing_twice_changes_nothing(settings):
     assert counts(publish(settings, VERSIONS, 1.0)) == (0, 0, 0, 0)
     assert query("select degraded from ops.pipeline_runs limit 1") == [(["rents"],)]
     assert published_versions(settings)["listings"].etag == '"e1"'
+
+
+def test_database_from_before_a_column_was_added_is_upgraded(settings):
+    warehouse(settings, {JAN: 100})
+    publish(settings, VERSIONS, 1.0)
+    with psycopg.connect(URL) as con:
+        con.execute("alter table marts.dim_area drop column income_is_capped")
+    publish(settings, VERSIONS, 1.0)
+    assert query("select income_is_capped from marts.dim_area") == [(False,)]
 
 
 def test_restated_month_is_updated_and_recorded(settings):

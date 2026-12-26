@@ -19,7 +19,7 @@ def create_marts(con):
     con.execute("""
         create table dim_area (
             area_type text, area_id text, area_name text, county_fips text, county_name text,
-            median_household_income int);
+            median_household_income int, income_is_capped boolean);
         create table fct_listings_monthly (
             area_type text, area_id text, month date, median_listing_price int,
             active_listings int, new_listings int, pending_listings int,
