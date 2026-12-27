@@ -247,7 +247,8 @@ with zip_tab:
     st.caption(f"{len(zips):,} ZIP codes with at least 10 active listings{having}.")
     if order == "Hottest" and zips["income_is_capped"].any():
         st.caption(
-            "Affordability is blank where the Census reports income only as more than $250,000."
+            "Affordability is blank where the Census gives no exact income, only that it is more "
+            "than $250,000 or less than $2,500."
         )
     zips["price_yoy"] = zips["price_yoy"] * 100
     st.dataframe(

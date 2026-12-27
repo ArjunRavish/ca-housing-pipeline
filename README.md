@@ -45,6 +45,8 @@ Measured on a 4-core machine with a local Postgres.
   unchanged 850 MB file costs one small request. Files without an ETag are compared by hash.
 - **Never replace good data with bad.** A failed test stops the publish. If a source goes down
   after it has been published once, the run fails instead of blanking its columns.
+- **Notice silence.** A source that stops updating raises no error, so every run fails if the
+  newest listings are more than two months old. Fresh data from the other sources still goes out.
 - **Keep what the publisher changes.** Realtor.com can restate past months. When a value changes,
   `ops.listing_revisions` keeps the old and the new one.
 - **Check against the publisher.** Year-over-year price change is calculated here from price
@@ -59,8 +61,9 @@ Measured on a 4-core machine with a local Postgres.
 - Prices are asking prices, not sale prices.
 - Affordability assumes 20% down, a 30-year fixed loan, 1.25% a year for property tax and
   insurance, and 30% of income spent on housing. Change these in `dbt/dbt_project.yml`.
-- Income is the Census 2020-2024 estimate, used for every month. The Census reports any
-  income above $250,000 as $250,001, so the 16 ZIP codes affected have no affordability ratio.
+- Income is the Census 2020-2024 estimate, used for every month. The Census gives no
+  exact figure above $250,000 or below $2,500, so the 17 ZIP codes affected have no affordability
+  ratio.
 - The heat score describes the current market. It does not predict prices: its correlation with
   price change over the next 3, 6 and 12 months is between -0.03 and 0.02.
 - ZIP codes that cross county lines are assigned to the county with most of their land.

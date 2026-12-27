@@ -143,7 +143,7 @@ def test_zip_codes_are_ranked_and_filtered(app):
 
 def test_capped_incomes_are_explained(app):
     def explained():
-        return any("more than $250,000" in c.value for c in app.tabs[1].caption)
+        return any("no exact income" in c.value for c in app.tabs[1].caption)
 
     assert explained()
     app.text_input[0].set_value("riverside").run()  # no capped ZIP code in the results

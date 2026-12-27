@@ -4,6 +4,7 @@ import argparse
 import logging
 import sys
 import time
+from datetime import UTC, datetime
 
 import duckdb
 import httpx
@@ -12,6 +13,7 @@ import psycopg
 from .build import BuildError, dbt_build, load_raw
 from .config import Settings
 from .extract import Baseline, ContractError, RawVersion, current, extract, new_client
+from .freshness import StaleDataError, check_fresh, newest_month
 from .publish import publish, published_versions
 from .sources import SOURCES
 
@@ -67,6 +69,12 @@ def fetch_all(settings: Settings, force: bool) -> tuple[dict[str, RawVersion | N
 
 
 def run(settings: Settings, force: bool) -> None:
+    refresh(settings, force)
+    # Last, so that fresh rates and rents are still published when the listings are stale.
+    check_fresh(newest_month(settings), datetime.now(UTC).date())
+
+
+def refresh(settings: Settings, force: bool) -> None:
     start = time.monotonic()
     versions, changed = fetch_all(settings, force)
     if not changed and not force and (settings.database_url or settings.warehouse.exists()):
@@ -125,7 +133,14 @@ def main(argv: list[str] | None = None) -> int:
             build(settings)
         else:
             status(settings)
-    except (BuildError, ContractError, httpx.HTTPError, psycopg.Error, duckdb.Error) as exc:
+    except (
+        BuildError,
+        ContractError,
+        StaleDataError,
+        httpx.HTTPError,
+        psycopg.Error,
+        duckdb.Error,
+    ) as exc:
         log.error("%s: %s", type(exc).__name__, exc)
         return 1
     return 0

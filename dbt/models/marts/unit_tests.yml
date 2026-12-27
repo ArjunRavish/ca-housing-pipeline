@@ -64,12 +64,14 @@ unit_tests:
           - {geo_id: 0400000US06, median_income: "99122"}
           - {geo_id: 860Z200US94301, median_income: "250000"}
           - {geo_id: 860Z200US94027, median_income: "250001"}
+          - {geo_id: 860Z200US95930, median_income: "2499"}
           - {geo_id: 860Z200US95699, median_income: "-666666666"}
     expect:
       rows:
         - {area_type: state, area_id: CA, median_household_income: 99122, income_is_capped: false}
         - {area_type: zip, area_id: "94301", median_household_income: 250000, income_is_capped: false}
         - {area_type: zip, area_id: "94027", median_household_income: 250001, income_is_capped: true}
+        - {area_type: zip, area_id: "95930", median_household_income: 2499, income_is_capped: true}
 
   - name: bad_rows_are_rejected
     model: int_listings_checked
