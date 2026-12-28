@@ -93,7 +93,8 @@ Tests: `pytest`. The publish tests need an empty database in `TEST_DATABASE_URL`
 
 1. Create a Postgres database, for example on Neon. The published data takes about 100 MB.
 2. In the GitHub repository, add its connection string as an Actions secret named `DATABASE_URL`.
-3. Run the **Refresh data** workflow once. After that it runs daily.
+3. Run the **Refresh data** workflow once. After that it runs daily. If a run fails, it opens a
+   GitHub issue, and closes it when a later run works.
 4. On Streamlit Community Cloud, deploy `dashboard/app.py` and add `DATABASE_URL` to its secrets.
 
 If a file really does shrink by more than 10%, the run refuses it. Check the source, then delete

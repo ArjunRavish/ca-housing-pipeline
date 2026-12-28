@@ -19,6 +19,8 @@ jobs:
   refresh:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      ready: ${{ steps.database.outputs.ready }}
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
       DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
@@ -43,3 +45,19 @@ jobs:
         if: steps.database.outputs.ready
       - run: housing run ${{ inputs.force && '--force' || '' }}
         if: steps.database.outputs.ready
+
+  # A separate job, so the one that runs downloaded data never holds permission to write issues.
+  report:
+    needs: refresh
+    if: always() && needs.refresh.outputs.ready
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: .github/scripts/report_refresh.sh "$RESULT" "$RUN_URL"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.refresh.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
