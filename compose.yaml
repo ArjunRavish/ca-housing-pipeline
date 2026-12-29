@@ -1,0 +1,38 @@
+# The whole project on one machine: `docker compose up`, then http://localhost:8501
+services:
+  database:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: housing
+      POSTGRES_PASSWORD: housing # only reachable from the containers in this file
+      POSTGRES_DB: housing
+    volumes: ["database:/var/lib/postgresql/data"]
+    healthcheck:
+      test: pg_isready -U housing
+      interval: 2s
+      retries: 30
+
+  pipeline:
+    build: .
+    image: ca-housing-pipeline
+    environment: &environment
+      DATABASE_URL: postgresql://housing:housing@database/housing
+      DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
+    volumes: ["downloads:/app/data"]
+    depends_on:
+      database:
+        condition: service_healthy
+
+  dashboard:
+    image: ca-housing-pipeline
+    pull_policy: never # built by the pipeline service
+    command: streamlit run dashboard/app.py --server.address 0.0.0.0 --server.headless true
+    environment: *environment
+    ports: ["127.0.0.1:8501:8501"]
+    depends_on:
+      pipeline:
+        condition: service_completed_successfully
+
+volumes:
+  database:
+  downloads:

@@ -1,5 +1,7 @@
 # California housing pipeline
 
+[![CI](https://github.com/ArjunRavish/ca-housing-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/ArjunRavish/ca-housing-pipeline/actions/workflows/ci.yml)
+
 A data pipeline that tracks the California housing market for the state, all 58 counties and
 about 1,700 ZIP codes, every month since July 2016. It checks its sources daily, tests the data
 before publishing it, and serves a dashboard from Postgres.
@@ -61,16 +63,22 @@ Measured on a 4-core machine with a local Postgres.
 - Prices are asking prices, not sale prices.
 - Affordability assumes 20% down, a 30-year fixed loan, 1.25% a year for property tax and
   insurance, and 30% of income spent on housing. Change these in `dbt/dbt_project.yml`.
-- Income is the Census 2020-2024 estimate, used for every month. The Census gives no
-  exact figure above $250,000 or below $2,500, so the 17 ZIP codes affected have no affordability
-  ratio.
+- Income is the Census 2020-2024 estimate, used for every month. The Census gives no exact
+  figure above $250,000 or below $2,500, so the 17 ZIP codes affected have no affordability ratio.
 - The heat score describes the current market. It does not predict prices: its correlation with
   price change over the next 3, 6 and 12 months is between -0.03 and 0.02.
 - ZIP codes that cross county lines are assigned to the county with most of their land.
 
 ## Run it
 
-Needs Python 3.11 or later.
+With Docker, one command starts Postgres, fills it, and then opens the dashboard at
+<http://localhost:8501>. The first start downloads 1 GB and takes a few minutes.
+
+```bash
+docker compose up
+```
+
+Without Docker, it needs Python 3.11 or later:
 
 ```bash
 pip install -e '.[dev,dashboard]'
@@ -78,7 +86,7 @@ housing run                          # download, build and test
 streamlit run dashboard/app.py
 ```
 
-Without `DATABASE_URL`, everything stays in `data/warehouse.duckdb`. Set it to a Postgres
+Here, without `DATABASE_URL`, everything stays in `data/warehouse.duckdb`. Set it to a Postgres
 connection string to publish there:
 
 ```bash

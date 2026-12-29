@@ -7,7 +7,7 @@ What comes next, in order. Each item lands as its own small commit with tests.
 - [x] Mark ZIP codes where the Census caps income at $250,001
 - [x] Fail the run when the newest listings are more than two months old
 - [x] Open a GitHub issue when the daily refresh fails
-- [ ] Docker setup that starts the project with one command
+- [x] Docker setup that starts the project with one command
 - [ ] Building permits by county, from the Census: extract, models, dashboard
 - [ ] Yearly Census incomes, so each year's affordability uses its own income
 - [ ] Measure dashboard queries and tune the indexes

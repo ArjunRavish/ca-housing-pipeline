@@ -41,3 +41,11 @@ jobs:
         working-directory: dbt
         env:
           DBT_PROFILES_DIR: .
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose build pipeline
+      - name: Start the program inside the image
+        run: docker compose run --rm --no-deps pipeline housing status
