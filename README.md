@@ -113,5 +113,7 @@ its row from `ops.source_versions` to accept the new size.
 [Realtor.com residential listings](https://www.realtor.com/research/data/) ·
 [Freddie Mac 30-year mortgage rate, via FRED](https://fred.stlouisfed.org/series/MORTGAGE30US) ·
 [US Census Bureau ACS 5-year, table B19013](https://www.census.gov/programs-surveys/acs) ·
+[US Census Bureau building permits](https://www.census.gov/construction/bps/) (collected, not on the
+dashboard yet) ·
 [Zillow Observed Rent Index](https://www.zillow.com/research/data/) ·
 County shapes from [us-atlas](https://github.com/topojson/us-atlas) (ISC license)

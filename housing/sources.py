@@ -5,7 +5,9 @@ DuckDB against the downloaded file (exposed as `src`, every column text) and kee
 California rows, so an 850 MB national file becomes a few MB of Parquet.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date
 
 LISTING_METRICS = (
     "median_listing_price",
@@ -38,6 +40,15 @@ class Source:
     delimiter: str = ","
     required: bool = True  # optional sources may fail without stopping the run
 
+    # For data split over many files, instead of `url`: given today's date, one entry per file
+    # wanted. Each entry lists the names it may have, best first, and the first found is used.
+    files: Callable[[date], list[list[str]]] | None = None
+    # For files whose own header can't name the columns: what the header must start with, how
+    # many lines it takes, and the names to use.
+    header: str = ""
+    header_lines: int = 0
+    file_columns: tuple[str, ...] = ()
+
 
 def _listings(level: str, key: str, name: str, where: str, min_rows: int) -> Source:
     columns = ("month_date_yyyymm", key, name, *LISTING_METRICS)
@@ -65,6 +76,37 @@ def _rents(level: str, key_sql: str, min_rows: int) -> Source:
         min_rows=min_rows,
         required=False,
     )
+
+
+FIRST_YEAR = 2016  # the listings start in July 2016
+
+
+def _permit_files(today: date) -> list[list[str]]:
+    """One file per year: the final annual one, or the newest year-to-date one until it is out.
+
+    The older monthly files cover only 18 of the 58 counties, which is why they are not used
+    for past years.
+    """
+    base = f"{CENSUS}/econ/bps/County"
+
+    def to_date(year: int, last_month: int) -> list[str]:
+        return [f"{base}/co{year % 100:02}{month:02}y.txt" for month in range(last_month, 0, -1)]
+
+    last = today.year - 1
+    files = [[f"{base}/co{year}a.txt"] for year in range(FIRST_YEAR, last)]
+    files.append([f"{base}/co{last}a.txt", *to_date(last, 12)])
+    if today.month > 1:
+        files.append(to_date(today.year, today.month - 1))
+    return files
+
+
+# Buildings, units and value for each size of building, then again for reported permits only.
+_PERMIT_COLUMNS = ("survey_date", "state", "county", "region", "division", "name") + tuple(
+    f"{measure}_{size}{suffix}"
+    for suffix in ("", "_reported")
+    for size in ("1", "2", "3_4", "5_plus")
+    for measure in ("buildings", "units", "value")
+)
 
 
 SOURCES: tuple[Source, ...] = (
@@ -108,4 +150,22 @@ SOURCES: tuple[Source, ...] = (
     ),
     _rents("County", '"StateCodeFIPS" || lpad("MunicipalCodeFIPS", 3, \'0\')', 1_000),
     _rents("Zip", '"RegionName"', 10_000),
+    Source(
+        name="building_permits",
+        url="",
+        files=_permit_files,
+        header="Survey,FIPS,FIPS,Region,Division,County,,1-unit,,,2-units,,,3-4 units,,,5+ units",
+        header_lines=3,  # the third is blank
+        file_columns=_PERMIT_COLUMNS,
+        # survey_date is a year (2025) for final figures, or a year and month (202611) for the
+        # total from January through that month.
+        select="""
+            select survey_date, state || county as county_fips,
+                   units_1, units_2, units_3_4, units_5_plus
+            from src where state = '06'
+        """,
+        columns=("survey_date", "county_fips", "units_1", "units_2", "units_3_4", "units_5_plus"),
+        min_rows=580,  # 58 counties for 10 years
+        required=False,
+    ),
 )

@@ -11,3 +11,7 @@ sources:
       - name: zip_county
       - name: rents_county
       - name: rents_zip
+      - name: building_permits
+        description: >
+          Housing units authorized, by building size. survey_date is a year for final figures, or a
+          year and month for the total from January through that month.

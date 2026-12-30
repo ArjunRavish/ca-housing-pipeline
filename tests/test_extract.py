@@ -1,3 +1,5 @@
+from datetime import date
+
 import httpx
 import pytest
 
@@ -102,3 +104,64 @@ def test_income_keeps_california_areas(tmp_path):
     source = by_name("household_income")
     v = ex.extract(client(httpx.Response(200, text=body)), source, tmp_path)
     assert (v.rows_read, v.rows_kept) == (6, 3)
+
+
+PERMITS_HEADER = (
+    "Survey,FIPS,FIPS,Region,Division,County,,1-unit,,,2-units,,,3-4 units,,,5+ units,,,"
+    "1-unit rep,,,2-units rep,,,3-4 units rep,,, 5+units rep\n"
+    "Date,State,County,Code,Code,Name" + ",Bldgs,Units,Value" * 8 + "\n \n"
+)
+
+
+def permits_file(survey_date, units):
+    numbers = ",".join(["1", str(units), "9"] * 8)
+    return PERMITS_HEADER + "".join(
+        f"{survey_date},{state},037,4,9,Some County   ,{numbers}\n" for state in ("06", "17")
+    )
+
+
+def permits_client(published):
+    """A site holding only these files, given as {name: text}."""
+
+    def handler(request):
+        body = published.get(request.url.path.rsplit("/", 1)[1])
+        return httpx.Response(200, text=body) if body else httpx.Response(404)
+
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+FINAL = {f"co{year}a.txt": permits_file(year, year) for year in range(2016, 2026)}
+
+
+@pytest.mark.parametrize(
+    ("today", "extra", "newest"),
+    [
+        (date(2026, 12, 30), {"co2610y.txt": permits_file(202610, 5)}, ["2025", "202610"]),
+        # Early in a year, last year's final file is not out and this year has none.
+        (date(2027, 1, 5), {"co2611y.txt": permits_file(202611, 6)}, ["2025", "202611"]),
+        (date(2027, 2, 5), {"co2612y.txt": permits_file(202612, 7)}, ["2025", "202612"]),
+    ],
+)
+def test_permits_use_the_best_file_out_for_each_year(tmp_path, today, extra, newest):
+    source = by_name("building_permits")
+    v = ex.extract(permits_client(FINAL | extra), source, tmp_path, today=today)
+    rows = ex.duckdb.sql(
+        f"select * from read_parquet('{tmp_path / v.path}') order by left(survey_date, 4)"
+    ).fetchall()
+    assert len(rows) == 11
+    assert [r[0] for r in rows[-2:]] == newest
+    assert rows[0] == ("2016", "06037", "2016", "2016", "2016", "2016")
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"co2019a.txt": None}, "not found: .*co2019a.txt"),
+        ({"co2019a.txt": "Survey,County,FIPS\n"}, "header has changed"),
+    ],
+    ids=["missing year", "new layout"],
+)
+def test_permits_refuse_a_gap_or_a_new_layout(tmp_path, change, message):
+    source = by_name("building_permits")
+    with pytest.raises(ex.ContractError, match=message):
+        ex.extract(permits_client(FINAL | change), source, tmp_path, today=date(2026, 12, 30))

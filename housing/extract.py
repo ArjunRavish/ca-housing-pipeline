@@ -14,7 +14,7 @@ import ssl
 import tempfile
 import time
 from dataclasses import asdict, dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import duckdb
@@ -98,6 +98,29 @@ def download(
     raise AssertionError("unreachable")
 
 
+def download_files(client: httpx.Client, source: Source, folder: Path, today: date) -> Download:
+    """Download a source that is split over many files. The result describes all of them."""
+    wanted = source.files(today)
+    digest, size = hashlib.sha256(), 0
+    for number, names in enumerate(wanted):
+        for url in names:
+            try:
+                part = download(client, url, folder / f"{number:03}")
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code != 404:
+                    raise
+                continue
+            digest.update(part.sha256.encode())
+            size += part.size
+            break
+        else:
+            # The newest file may not be out yet. A gap anywhere else is a real problem.
+            if number < len(wanted) - 1:
+                raise ContractError(f"{source.name}: not found: {names[0]}")
+            log.info("%s: %s is not out yet", source.name, names[0])
+    return Download(None, digest.hexdigest(), size)
+
+
 def current(raw_dir: Path, source: Source) -> RawVersion | None:
     """The version of `source` in use locally, if its Parquet file is still there."""
     pointer = raw_dir / source.name / "current.json"
@@ -107,10 +130,30 @@ def current(raw_dir: Path, source: Source) -> RawVersion | None:
     return version if (raw_dir / version.path).exists() else None
 
 
+def _read_csv(source: Source, files: list[Path]) -> str:
+    """The DuckDB expression that reads the downloaded files, every column as text."""
+    options = f"delim = '{source.delimiter}'"
+    if source.file_columns:
+        # These columns are named by position, so first make sure the layout is the one we know.
+        for file in files:
+            with file.open(encoding="utf-8", errors="replace") as fh:
+                if not fh.readline().startswith(source.header):
+                    raise ContractError(f"{source.name}: the header has changed")
+        columns = dict.fromkeys(source.file_columns, "VARCHAR")
+        options += f", auto_detect = false, skip = {source.header_lines}, columns = {columns}"
+    else:
+        options += ", header = true, all_varchar = true"
+    return f"read_csv({[str(f) for f in files]}, {options})"
+
+
 def land(
-    source: Source, file: Path, dl: Download, raw_dir: Path, previous_rows: int | None = None
+    source: Source,
+    files: list[Path],
+    dl: Download,
+    raw_dir: Path,
+    previous_rows: int | None = None,
 ) -> RawVersion:
-    """Check the downloaded file against its contract, then write the rows we keep."""
+    """Check the downloaded files against their contract, then write the rows we keep."""
     version = dl.sha256[:16]
     folder = raw_dir / source.name
     folder.mkdir(parents=True, exist_ok=True)
@@ -119,11 +162,9 @@ def land(
 
     with duckdb.connect() as con:
         con.execute("set preserve_insertion_order = false")
-        con.execute(
-            "create view src as select * from read_csv("
-            f"'{file}', delim = '{source.delimiter}', header = true, all_varchar = true)"
-        )
+        reader = _read_csv(source, files)
         try:
+            con.execute(f"create view src as select * from {reader}")
             con.execute(f"copy ({source.select}) to '{tmp}' (format parquet, compression zstd)")
         except duckdb.BinderException as exc:
             raise ContractError(f"{source.name}: expected columns are missing: {exc}") from exc
@@ -171,16 +212,21 @@ def extract(
     raw_dir: Path,
     baseline: Baseline | None = None,
     use_etag: bool = True,
+    today: date | None = None,
 ) -> RawVersion | None:
     """Fetch one source. Returns None when it has not changed since `baseline`."""
     etag = baseline.etag if baseline and use_etag else None
     with tempfile.TemporaryDirectory() as tmp:
-        file = Path(tmp) / "download"
-        dl = download(client, source.url, file, etag)
+        folder = Path(tmp)
+        if source.files:
+            dl = download_files(client, source, folder, today or datetime.now(UTC).date())
+        else:
+            dl = download(client, source.url, folder / "download", etag)
         if dl is None:
             log.info("%s: unchanged", source.name)
             return None
-        result = land(source, file, dl, raw_dir, baseline.rows_kept if baseline else None)
+        previous_rows = baseline.rows_kept if baseline else None
+        result = land(source, sorted(folder.iterdir()), dl, raw_dir, previous_rows)
     log.info(
         "%s: read %s rows (%.0f MB), kept %s",
         source.name,
