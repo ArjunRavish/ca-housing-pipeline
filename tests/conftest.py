@@ -32,4 +32,7 @@ def create_marts(con):
             mortgage_rate_pct double, monthly_payment int, income_needed int,
             median_household_income int, affordability_ratio double, monthly_rent int,
             payment_to_rent double);
+        create table fct_building_permits_yearly (
+            area_type text, area_id text, year int, through_month int, is_final boolean,
+            single_family_units int, multifamily_units int, total_units int);
     """)

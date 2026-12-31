@@ -23,6 +23,7 @@ TABLES: dict[str, tuple[str, ...]] = {
     "dim_area": ("area_type", "area_id"),
     "fct_listings_monthly": ("area_type", "area_id", "month"),
     "fct_affordability_monthly": ("area_type", "area_id", "month"),
+    "fct_building_permits_yearly": ("area_type", "area_id", "year"),
 }
 # Values taken directly from the publisher, so a change means the publisher restated it.
 REVISION_METRICS = (

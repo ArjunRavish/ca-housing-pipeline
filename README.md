@@ -26,7 +26,7 @@ flowchart LR
 | Step | Code | What it does |
 |---|---|---|
 | Extract | `housing/extract.py` | Streams each file, retries failures, and refuses files with missing columns or too few rows |
-| Transform | `dbt/` | Types, cleans and joins the data, then runs 13 data tests and 5 unit tests |
+| Transform | `dbt/` | Types, cleans and joins the data, then runs 15 data tests and 7 unit tests |
 | Publish | `housing/publish.py` | Writes only the rows that changed, in one transaction |
 | Serve | `dashboard/` | Map, county comparison, ZIP code search and pipeline history |
 
@@ -36,8 +36,8 @@ Measured on a 4-core machine with a local Postgres.
 
 | | |
 |---|---|
-| Rows read on a full run | 4.5 million, from 1 GB of files |
-| Rows published | 418,897 |
+| Rows read on a full run | 4.6 million, from 1 GB of files |
+| Rows published | 419,546 |
 | Full run on a clean machine | 2 min 16 s, mostly downloading |
 | Run when nothing has changed | 7 s |
 
@@ -113,7 +113,7 @@ its row from `ops.source_versions` to accept the new size.
 [Realtor.com residential listings](https://www.realtor.com/research/data/) ·
 [Freddie Mac 30-year mortgage rate, via FRED](https://fred.stlouisfed.org/series/MORTGAGE30US) ·
 [US Census Bureau ACS 5-year, table B19013](https://www.census.gov/programs-surveys/acs) ·
-[US Census Bureau building permits](https://www.census.gov/construction/bps/) (collected, not on the
+[US Census Bureau building permits](https://www.census.gov/construction/bps/) (published, not on the
 dashboard yet) ·
 [Zillow Observed Rent Index](https://www.zillow.com/research/data/) ·
 County shapes from [us-atlas](https://github.com/topojson/us-atlas) (ISC license)

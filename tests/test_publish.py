@@ -83,6 +83,24 @@ def test_restated_month_is_updated_and_recorded(settings):
     ]
 
 
+def test_final_permits_replace_the_part_year(settings):
+    def permits(through_month, is_final, units):
+        warehouse(settings, {})
+        with duckdb.connect(str(settings.warehouse)) as con:
+            con.execute(
+                "insert into fct_building_permits_yearly "
+                "values ('county', '06037', 2026, $1, $2, $3, 0, $3)",
+                [through_month, is_final, units],
+            )
+        return counts(publish(settings, VERSIONS, 1.0))
+
+    assert permits(11, False, 90) == (2, 0, 0, 0)
+    assert permits(12, True, 100) == (0, 1, 0, 0)
+    assert query(
+        "select year, through_month, is_final, total_units from marts.fct_building_permits_yearly"
+    ) == [(2026, 12, True, 100)]
+
+
 def test_dropped_month_is_deleted(settings):
     warehouse(settings, {JAN: 100, FEB: 110})
     publish(settings, VERSIONS, 1.0)

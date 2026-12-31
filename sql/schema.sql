@@ -60,6 +60,20 @@ create table if not exists marts.fct_affordability_monthly (
     foreign key (area_type, area_id) references marts.dim_area
 );
 
+create table if not exists marts.fct_building_permits_yearly (
+    area_type    text not null,
+    area_id      text not null,
+    year         integer not null,
+    through_month            integer not null check (through_month between 1 and 12),
+    is_final                 boolean not null,
+    single_family_units      integer not null,
+    multifamily_units        integer not null,
+    total_units              integer not null,
+    row_hash     text not null,
+    primary key (area_type, area_id, year),
+    foreign key (area_type, area_id) references marts.dim_area
+);
+
 create table if not exists ops.pipeline_runs (
     run_id       bigint generated always as identity primary key,
     finished_at  timestamptz not null default now(),
