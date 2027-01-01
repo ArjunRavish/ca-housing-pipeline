@@ -28,7 +28,7 @@ flowchart LR
 | Extract | `housing/extract.py` | Streams each file, retries failures, and refuses files with missing columns or too few rows |
 | Transform | `dbt/` | Types, cleans and joins the data, then runs 15 data tests and 7 unit tests |
 | Publish | `housing/publish.py` | Writes only the rows that changed, in one transaction |
-| Serve | `dashboard/` | Map, county comparison, ZIP code search and pipeline history |
+| Serve | `dashboard/` | Map, county comparison, new homes permitted, ZIP code search and pipeline history |
 
 ## Numbers
 
@@ -67,6 +67,9 @@ Measured on a 4-core machine with a local Postgres.
   figure above $250,000 or below $2,500, so the 17 ZIP codes affected have no affordability ratio.
 - The heat score describes the current market. It does not predict prices: its correlation with
   price change over the next 3, 6 and 12 months is between -0.03 and 0.02.
+- A building permit is a plan to build, not a finished home. Some local offices do not report:
+  Mendocino County drops from 187 homes in 2021 to fewer than 20 a year in 2022 through 2025,
+  which looks like missing reports, not a real collapse.
 - ZIP codes that cross county lines are assigned to the county with most of their land.
 
 ## Run it
@@ -113,7 +116,6 @@ its row from `ops.source_versions` to accept the new size.
 [Realtor.com residential listings](https://www.realtor.com/research/data/) ·
 [Freddie Mac 30-year mortgage rate, via FRED](https://fred.stlouisfed.org/series/MORTGAGE30US) ·
 [US Census Bureau ACS 5-year, table B19013](https://www.census.gov/programs-surveys/acs) ·
-[US Census Bureau building permits](https://www.census.gov/construction/bps/) (published, not on the
-dashboard yet) ·
+[US Census Bureau building permits](https://www.census.gov/construction/bps/) ·
 [Zillow Observed Rent Index](https://www.zillow.com/research/data/) ·
 County shapes from [us-atlas](https://github.com/topojson/us-atlas) (ISC license)

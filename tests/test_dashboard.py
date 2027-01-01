@@ -73,6 +73,22 @@ def settings(tmp_path):
                     """,
                     [kind, area_id, month, price, None if area_id in CAPPED else 0.56, to_rent],
                 )
+        con.execute("""
+            insert into fct_building_permits_yearly values
+                ('state', 'CA', 2025, 12, true, 1200, 2200, 3400),
+                ('state', 'CA', 2026, 11, false, 1000, 2000, 3000),
+                ('county', '06037', 2025, 12, true, 1000, 2000, 3000),
+                ('county', '06065', 2025, 12, true, 200, 200, 400),
+                ('county', '06065', 2026, 11, false, 900, 0, 900)
+        """)
+        # The listings of 2025, to compare with the permits of the same year.
+        con.execute("""
+            insert into fct_listings_monthly by name
+            select area_type, area_id, m.month::date as month, 1 median_listing_price,
+                   m.active active_listings, false is_low_volume
+            from dim_area, (values ('2025-01-01', 900), ('2025-02-01', 1100)) m(month, active)
+            where area_type = 'county'
+        """)
     return settings
 
 
@@ -101,11 +117,11 @@ def box(app, label):
 
 
 def zips_shown(app):
-    return list(app.tabs[1].dataframe[0].value["zip"])
+    return list(app.tabs[2].dataframe[0].value["zip"])
 
 
 def test_headline_numbers(app):
-    assert [t.label for t in app.tabs] == ["Counties", "ZIP codes", "Pipeline"]
+    assert [t.label for t in app.tabs] == ["Counties", "New homes", "ZIP codes", "Pipeline"]
     assert {m.label: (m.value, m.delta) for m in app.metric} == {
         "Median listing price": ("$700,000", "+5.0%"),
         "Active listings": ("70,000", "-10.0%"),
@@ -128,6 +144,36 @@ def test_no_counties_chosen(app):
     assert "Choose a county" in app.tabs[0].info[0].value
 
 
+def test_permits_rank_counties_on_the_last_full_year(app):
+    tab = app.tabs[1]
+    table = tab.dataframe[0].value
+    # 3,000 homes against an average of 1,000 for sale. The part year 2026 is not used.
+    assert list(zip(table["area_name"], table["per_1000"], strict=True)) == [
+        ("Los Angeles", 3000),
+        ("Riverside", 400),
+    ]
+    assert [s.value for s in tab.subheader] == [
+        "Homes permitted per year, California",
+        "Every county, 2025",
+    ]
+    box(app, "Area").select("Riverside").run()
+    assert not app.exception
+    assert app.tabs[1].subheader[0].value == "Homes permitted per year, Riverside"
+
+
+def test_page_works_without_permits(app, settings):
+    if app.backend == "postgres":
+        with psycopg.connect(URL) as con:
+            con.execute("delete from marts.fct_building_permits_yearly")
+    else:
+        with duckdb.connect(str(settings.warehouse)) as con:
+            con.execute("delete from fct_building_permits_yearly")
+    st.cache_data.clear()
+    app.run()
+    assert not app.exception
+    assert "No building permit data" in app.tabs[1].info[0].value
+
+
 def test_zip_codes_are_ranked_and_filtered(app):
     assert zips_shown(app) == ["94102", "90001", "92501"]  # hottest first, no low volume
 
@@ -143,7 +189,7 @@ def test_zip_codes_are_ranked_and_filtered(app):
 
 def test_capped_incomes_are_explained(app):
     def explained():
-        return any("no exact income" in c.value for c in app.tabs[1].caption)
+        return any("no exact income" in c.value for c in app.tabs[2].caption)
 
     assert explained()
     app.text_input[0].set_value("riverside").run()  # no capped ZIP code in the results
@@ -151,7 +197,7 @@ def test_capped_incomes_are_explained(app):
 
 
 def test_pipeline_history(app):
-    tab = app.tabs[2]
+    tab = app.tabs[3]
     if app.backend == "duckdb":
         assert "reading the local file" in tab.info[0].value
     else:

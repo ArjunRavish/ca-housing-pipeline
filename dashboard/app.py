@@ -1,5 +1,6 @@
 """California housing dashboard. Run with `streamlit run dashboard/app.py`."""
 
+import calendar
 import json
 from pathlib import Path
 
@@ -113,7 +114,9 @@ else:
     )
 st.caption("Changes are against the same month last year.")
 
-market_tab, zip_tab, pipeline_tab = st.tabs(["Counties", "ZIP codes", "Pipeline"])
+market_tab, permits_tab, zip_tab, pipeline_tab = st.tabs(
+    ["Counties", "New homes", "ZIP codes", "Pipeline"]
+)
 
 with market_tab:
     available = [m for m, (column, *_) in METRICS.items() if latest[column].notna().any()]
@@ -211,6 +214,100 @@ with market_tab:
             width="stretch",
         )
 
+with permits_tab:
+    permits = read(
+        """
+        select p.*, a.area_name, l.homes_for_sale
+        from {marts}.fct_building_permits_yearly p
+        join {marts}.dim_area a using (area_type, area_id)
+        left join (
+            select area_type, area_id, extract(year from month) as year,
+                   cast(avg(active_listings) as double precision) as homes_for_sale
+            from {marts}.fct_listings_monthly
+            group by 1, 2, 3
+        ) l using (area_type, area_id, year)
+        order by p.area_type desc, a.area_name, p.year
+        """
+    )
+    if permits.empty:
+        st.info("No building permit data yet.")
+    else:
+        chart_side, table_side = st.columns(2)
+        with chart_side:
+            area = st.selectbox("Area", permits["area_name"].unique())
+            st.subheader(f"Homes permitted per year, {area}")
+            homes = permits[permits["area_name"] == area].copy()
+            homes["label"] = [
+                str(year) if month == 12 else f"{year} to {calendar.month_abbr[month]}"
+                for year, month in zip(homes["year"], homes["through_month"], strict=True)
+            ]
+            kinds = {
+                "single_family_units": "Single-family homes",
+                "multifamily_units": "Homes in buildings with 2 or more",
+            }
+            by_kind = homes.rename(columns=kinds).melt(
+                ["label", "total_units"], list(kinds.values()), "kind", "units"
+            )
+            # Two lines, so that "2026 to Nov" does not run into its neighbor.
+            years = alt.Axis(
+                labelAngle=0, labelExpr="[slice(datum.label, 0, 4), slice(datum.label, 5)]"
+            )
+            bars = (
+                alt.Chart(by_kind)
+                .mark_bar(stroke="white", strokeWidth=1)
+                .encode(
+                    x=alt.X("label:N", title=None, sort=None, axis=years),
+                    y=alt.Y("units:Q", title=None, axis=alt.Axis(format=",.0f", tickCount=5)),
+                    color=alt.Color(
+                        "kind:N",
+                        scale=alt.Scale(domain=list(kinds.values()), range=SERIES[:2]),
+                        legend=alt.Legend(title=None, orient="top", labelLimit=300),
+                    ),
+                    tooltip=[
+                        alt.Tooltip("label:N", title="Year"),
+                        alt.Tooltip("kind:N", title="Type"),
+                        alt.Tooltip("units:Q", title="Homes", format=",.0f"),
+                        alt.Tooltip("total_units:Q", title="Total that year", format=",.0f"),
+                    ],
+                )
+            )
+            st.altair_chart(styled(bars.properties(height=430)), width="stretch")
+
+        with table_side:
+            # Only complete years, so that every county is compared over the same 12 months.
+            complete = permits[
+                (permits["area_type"] == "county") & (permits["through_month"] == 12)
+            ]
+            year = complete["year"].max()
+            ranked = complete[complete["year"] == year].copy()
+            ranked["per_1000"] = (ranked["total_units"] / ranked["homes_for_sale"] * 1000).round()
+            ranked["homes_for_sale"] = ranked["homes_for_sale"].round()
+            st.subheader(f"Every county, {year}")
+            st.caption(
+                f"Homes permitted in {year} for every 1,000 homes on the market in an average "
+                "month. A high number means many new homes are planned compared with what buyers "
+                "had to choose from. Counts can be too low where local offices do not report."
+            )
+            st.dataframe(
+                ranked.sort_values("per_1000", ascending=False),
+                column_order=["area_name", "total_units", "homes_for_sale", "per_1000"],
+                hide_index=True,
+                width="stretch",
+                height=430,
+                column_config={
+                    "area_name": "County",
+                    "total_units": st.column_config.NumberColumn(
+                        "Homes permitted", format="localized"
+                    ),
+                    "homes_for_sale": st.column_config.NumberColumn(
+                        "Homes for sale", format="localized"
+                    ),
+                    "per_1000": st.column_config.NumberColumn(
+                        "Per 1,000 for sale", format="localized"
+                    ),
+                },
+            )
+
 with zip_tab:
     zips = read(
         """
@@ -305,5 +402,5 @@ with pipeline_tab:
 
 st.caption(
     "Data: Realtor.com residential listings, Freddie Mac mortgage rates via FRED, US Census "
-    "Bureau, Zillow Observed Rent Index."
+    "Bureau incomes and building permits, Zillow Observed Rent Index."
 )
